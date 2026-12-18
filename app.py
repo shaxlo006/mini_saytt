@@ -1,15 +1,10 @@
 import os
 import sqlite3
-from uuid import uuid4
 
-from flask import Flask, redirect, render_template, request, url_for
+from flask import Flask, render_template
 
 
 app = Flask(__name__)
-app.config['UPLOAD_FOLDER'] = os.path.join(app.static_folder, 'images')
-app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
-
-os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
 
 def connect_db():
@@ -30,54 +25,32 @@ def init_db():
             )
         ''')
 
+        if db.execute('SELECT COUNT(*) FROM product').fetchone()[0] == 0:
+            laptops = [
+                ('ASUS TUF Gaming F15', 11200000, 'Intel Core i5, 16 GB RAM, 512 GB SSD, 15.6 dyuym, 144 Hz ekran.', 'https://images.unsplash.com/photo-1603302576837-37561b2e2302?auto=format&fit=crop&w=900&q=85'),
+                ('Lenovo IdeaPad Slim 5', 8600000, 'AMD Ryzen 5, 16 GB RAM, 512 GB SSD, 14 dyuym IPS ekran.', 'https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=900&q=85'),
+                ('HP Victus 16', 14800000, 'Intel Core i7, 16 GB RAM, 1 TB SSD, RTX 4060 va 16 dyuym 165 Hz ekran.', 'https://images.unsplash.com/photo-1593642702821-c8da6771f0c6?auto=format&fit=crop&w=900&q=85'),
+                ('MacBook Air M2', 13200000, 'Apple M2, 8 GB RAM, 256 GB SSD, 13.6 dyuym Liquid Retina ekran.', 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=900&q=85'),
+                ('Acer Aspire 7', 9400000, 'Intel Core i5, 16 GB RAM, 512 GB SSD, GTX 1650 va 15.6 dyuym ekran.', 'https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?auto=format&fit=crop&w=900&q=85'),
+                ('Dell XPS 13', 16500000, 'Intel Core i7, 16 GB RAM, 1 TB SSD, 13.4 dyuym InfinityEdge ekran.', 'https://images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=900&q=85'),
+            ]
+            db.executemany(
+                'INSERT INTO product (name, price, desc, image) VALUES (?, ?, ?, ?)',
+                laptops,
+            )
+
 
 init_db()
 
 
-@app.route('/', methods=['GET', 'POST'])
+@app.route('/')
 def home():
-    if request.method == 'POST':
-        name = request.form.get('name', '').strip()
-        price = request.form.get('price', '').strip()
-        description = request.form.get('description', '').strip()
-        image = request.files.get('image')
-
-        if name and price.isdigit() and description and image and image.filename:
-            extension = os.path.splitext(image.filename)[1].lower()
-            if extension in {'.jpg', '.jpeg', '.png', '.webp'}:
-                filename = f'{uuid4().hex}{extension}'
-                image.save(os.path.join(app.config['UPLOAD_FOLDER'], filename))
-
-                with connect_db() as db:
-                    db.execute(
-                        'INSERT INTO product (name, price, desc, image) VALUES (?, ?, ?, ?)',
-                        (name, int(price), description, filename),
-                    )
-
-        return redirect(url_for('home'))
-
     with connect_db() as db:
         products = db.execute(
             'SELECT id, name, price, desc, image FROM product ORDER BY id DESC'
         ).fetchall()
 
     return render_template('home.html', products=products)
-
-
-@app.post('/product/<int:product_id>/delete')
-def delete_product(product_id):
-    with connect_db() as db:
-        product = db.execute(
-            'SELECT image FROM product WHERE id = ?', (product_id,)
-        ).fetchone()
-
-        if product:
-            image_path = os.path.join(app.config['UPLOAD_FOLDER'], product['image'])
-            if os.path.isfile(image_path):
-                os.remove(image_path)
-            db.execute('DELETE FROM product WHERE id = ?', (product_id,))
-
-    return redirect(url_for('home'))
 
 
 if __name__ == '__main__':
